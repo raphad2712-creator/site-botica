@@ -9,15 +9,17 @@ export function AdminNewsletter({ total }: { total: number }) {
 
   async function enviar(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!total || enviando) return;
+    const teste = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("data-teste") === "true";
+    if (enviando || (!teste && !total)) return;
+    if (!teste && !window.confirm(`Enviar comunicado para até ${Math.min(total, 300)} inscritos?`)) return;
     const formulario = event.currentTarget;
     setEnviando(true); setMensagem("");
     try {
       const form = Object.fromEntries(new FormData(formulario));
-      const resposta = await fetch("/api/admin/newsletter", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(form) });
+      const resposta = await fetch("/api/admin/newsletter", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...form, teste }) });
       const dados = await resposta.json();
       setMensagem(dados.mensagem || dados.erro || "Não foi possível enviar.");
-      if (resposta.ok) formulario.reset();
+      if (resposta.ok && !teste) formulario.reset();
     } catch { setMensagem("Não foi possível conectar ao serviço de envio."); }
     finally { setEnviando(false); }
   }
@@ -31,7 +33,8 @@ export function AdminNewsletter({ total }: { total: number }) {
         <label>Mensagem<textarea name="mensagem" maxLength={4000} placeholder="Escreva aqui o conteúdo que os clientes receberão..." required /></label>
         <label>Texto do botão <input name="texto_botao" maxLength={40} placeholder="Ex.: VER PRODUTOS (opcional)" /></label>
         <label>Link do botão <input name="link_botao" type="url" placeholder="https://www.boticabioenergetica.com.br (opcional)" /></label>
-        <button disabled={enviando || total === 0}>{enviando ? "ENVIANDO..." : `ENVIAR PARA ${total} INSCRITOS`}</button>
+        <button type="submit" data-teste="true" disabled={enviando}>ENVIAR E-MAIL DE TESTE PARA MIM</button>
+        <button type="submit" disabled={enviando || total === 0}>{enviando ? "ENVIANDO..." : `ENVIAR PARA ATÉ ${Math.min(total, 300)} INSCRITOS`}</button>
         {mensagem && <p role="status">{mensagem}</p>}
       </form>
       <aside><span><Icon name="document" /></span><h3>Antes de enviar</h3><ul><li>Revise o assunto e a mensagem.</li><li>Envie somente novidades relevantes.</li><li>O envio utiliza a conta Brevo configurada.</li><li>O plano gratuito possui limite diário.</li></ul><p>Os destinatários não enxergam os e-mails uns dos outros.</p></aside>
