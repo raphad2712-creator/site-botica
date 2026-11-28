@@ -20,6 +20,13 @@ export async function POST(request: Request) {
     if (!assunto || !titulo || !mensagem) return NextResponse.json({ erro: "Preencha assunto, título e mensagem." }, { status: 400 });
     if (linkBotao && !/^https:\/\//i.test(linkBotao)) return NextResponse.json({ erro: "O link do botão precisa começar com https://" }, { status: 400 });
 
+    if (body.teste === true) {
+      const destino = auth.user.email;
+      if (!destino) return NextResponse.json({ erro: "Sua conta não possui e-mail." }, { status: 400 });
+      const resultado = await enviarEmail({ para: destino, assunto: `[TESTE] ${assunto}`, html: `<h1>${escaparHtml(titulo)}</h1><p>${escaparHtml(mensagem).replaceAll("\n", "<br />")}</p><p>Teste administrativo da Botica. Nenhum cliente recebeu esta mensagem.</p>` });
+      if (!resultado.enviado) return NextResponse.json({ erro: `Falha no envio de teste: ${resultado.motivo || "ERRO_EMAIL"}` }, { status: 502 });
+      return NextResponse.json({ mensagem: "E-mail de teste aceito pelo Brevo. Confira a caixa de entrada e spam da sua conta administrativa." });
+    }
     const admin = criarClienteAdmin();
     const { data: inscritos, error } = await admin.from("newsletter_inscritos").select("email").eq("ativo", true).limit(300);
     if (error) throw error;
