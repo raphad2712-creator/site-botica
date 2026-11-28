@@ -17,14 +17,15 @@ export default async function AdminPage() {
 
   if (!await usuarioAdminAutorizado(auth.user, supabase)) redirect("/admin/login");
 
-  const { data } = await supabase.from("produtos").select("*").order("id");
   const admin = criarClienteAdmin();
-  const [{ data: pedidos }, { data: solicitacoes }, { count: totalInscritos }, { data: receitas, error: receitasError }] = await Promise.all([
+  const { data, error: produtosError } = await admin.from("produtos").select("*").order("id");
+  const [{ data: pedidos, error: pedidosError }, { data: solicitacoes, error: solicitacoesError }, { count: totalInscritos, error: newsletterError }, { data: receitas, error: receitasError }] = await Promise.all([
     admin.from("pedidos").select("id,usuario_id,endereco_id,total,status,pagamento_id,status_entrega,transportadora,codigo_rastreio,link_rastreio,criado_em,endereco:enderecos(cep,rua,numero,complemento,bairro,cidade,estado)").order("criado_em", { ascending: false }).limit(50),
     admin.from("solicitacoes_pos_venda").select("id,pedido_id,tipo,motivo,detalhes,status,resposta_admin,criado_em").order("criado_em", { ascending: false }).limit(50),
     admin.from("newsletter_inscritos").select("id", { count: "exact", head: true }).eq("ativo", true),
     admin.from("receitas").select("id,usuario_id,observacao,resposta_admin,status,status_entrega,transportadora,codigo_rastreio,link_rastreio,criado_em").order("criado_em", { ascending: false }).limit(50),
   ]);
+  const falhas = [produtosError && "Produtos", pedidosError && "Pedidos", solicitacoesError && "Pós-venda", newsletterError && "Comunicados", receitasError && "Receitas"].filter(Boolean);
   const produtos = (data ?? []) as Produto[];
   const pedidosBase = pedidos ?? [];
   const receitasBase = receitas ?? [];
@@ -54,9 +55,10 @@ export default async function AdminPage() {
       <div><small>GESTÃO BOTICA</small><h1>Painel administrativo</h1><p>Produtos, entregas e atendimento organizados em um só lugar.</p></div>
       <a href="/">VER LOJA <Icon name="arrow-up-right" /></a>
     </header>
+    {falhas.length > 0 && <p role="alert" className="form-message">Não foi possível carregar: {falhas.join(", ")}. Atualize a página antes de tomar decisões com base nestes dados.</p>}
     <AdminTabs numeros={{ deliveries: pedidosParaPreparar, requests: pendentes, recipes: receitasParaAnalisar }} />
     <section className={`admin-pending-summary ${totalPendencias ? "has-pending" : "is-clear"}`} aria-live="polite">
-      <span><Icon name={totalPendencias ? "document" : "check"} /></span><div><strong>{totalPendencias ? `${totalPendencias} ${totalPendencias === 1 ? "ação precisa" : "ações precisam"} da sua atenção` : "Tudo em dia por aqui"}</strong><p>{totalPendencias ? "Use os números vermelhos no menu para encontrar rapidamente o que está pendente." : "Quando chegar um pedido, receita ou solicitação, o aviso aparecerá neste painel."}</p></div>
+      <span><Icon name={totalPendencias ? "document" : "check"} /></span><div><strong>{totalPendencias ? `${totalPendencias} ${totalPendencias === 1 ? "ação precisa" : "ações precisam"} da sua atenção` : falhas.length ? "Dados incompletos" : "Tudo em dia por aqui"}</strong><p>{totalPendencias ? "Use os números vermelhos no menu para encontrar rapidamente o que está pendente." : "Quando chegar um pedido, receita ou solicitação, o aviso aparecerá neste painel."}</p></div>
     </section>
     <section className="admin-overview" id="visao-geral">
       <a href="#admin-deliveries"><span><Icon name="truck" /></span><div><small>PEDIDOS PARA PREPARAR</small><strong>{pedidosParaPreparar}</strong><p>Abrir pedidos <Icon name="arrow-up-right" /></p></div></a>
