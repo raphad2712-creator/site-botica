@@ -6,5 +6,5 @@ export const metadata = { title: "Pagar | Botica Bioenergética" };
 
 export default async function CheckoutPage() {
   const liberado = await comprasLiberadas();
-  return <CheckoutForm modoTeste={!liberado} />;
+  return <CheckoutForm modoTeste={!liberado} mercadoPago={process.env.PAYMENT_PROVIDER === "mercadopago"} />;
 }

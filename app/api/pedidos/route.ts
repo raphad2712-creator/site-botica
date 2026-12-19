@@ -1,3 +1,4 @@
+import { criarOrderMercadoPago } from "@/lib/mercadopago-checkout";
 import { comprasLiberadas } from "@/lib/launch-readiness";
 import { NextResponse } from "next/server";
 import { criarClienteServidor } from "@/lib/supabase/server";
@@ -29,7 +30,7 @@ function mensagemErro(erro: unknown) {
   const codigo = typeof erro === "object" && erro && "code" in erro ? String(erro.code) : "";
   const detalhe = erro instanceof Error ? erro.message : "";
   if (detalhe.startsWith("ESTOQUE:")) return `Estoque insuficiente para ${detalhe.slice(8)}.`;
-  if (detalhe === "DADOS_PAGAMENTO_INVALIDOS") return "Informe nome, e-mail e um CPF válido para continuar ao PagBank.";
+  if (detalhe === "DADOS_PAGAMENTO_INVALIDOS") return "Informe nome, e-mail e um CPF válido para continuar ao pagamento.";
   if (detalhe === "PAGBANK_CREDENCIAL_RECUSADA") return "O pagamento online está temporariamente indisponível. Fale com a Botica para receber ajuda.";
   if (detalhe === "PAGBANK_ACESSO_NEGADO") return "O PagBank não autorizou o checkout desta loja. Entre em contato com a Botica para concluir sua compra.";
   if (detalhe === "CHECKOUT_RECUSADO") return "Não foi possível abrir o pagamento. Tente novamente em instantes ou fale com a Botica.";
@@ -137,6 +138,15 @@ export async function POST(request: Request) {
     const nomeCliente = String(cliente.nome ?? "").trim().slice(0, 120);
     const pagamentoCartao = body.metodo_pagamento === "cartao";
     if (cpf.length !== 11 || !email || nomeCliente.length < 3) throw new Error("DADOS_PAGAMENTO_INVALIDOS");
+    if (process.env.PAYMENT_PROVIDER === "mercadopago") {
+      etapa = "criar order Mercado Pago";
+      const order = await criarOrderMercadoPago(pedido.id, email, itensPedido, frete, total);
+      etapa = "vincular order Mercado Pago";
+      const { error: vinculoError } = await admin.from("pedidos").update({pagamento_id: `MP-${order.id}`}).eq("id",pedido.id).eq("status","aguardando_pagamento");
+      if(vinculoError)throw vinculoError;
+      await avisarLojaNovoPedido({ pedidoId: pedido.id, cliente, itens: itensPedido, subtotal, frete, total, pagamento: "Mercado Pago — aguardando confirmação" });
+      return NextResponse.json({ pedido_id: pedido.id, checkout_url: order.url });
+    }
     const origem = new URL(request.url).origin;
     const notificationUrl = origem.startsWith("https://") ? `${origem}/api/pagbank/webhook` : undefined;
     const apiBase = process.env.PAGBANK_SANDBOX === "false"
