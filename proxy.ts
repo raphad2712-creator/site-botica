@@ -4,7 +4,7 @@ import { NextResponse, type NextRequest } from "next/server";
 // O proxy não faz chamadas externas, evitando timeout na Vercel.
 export function proxy(request: NextRequest) {
   const mutacao = ["POST", "PUT", "PATCH", "DELETE"].includes(request.method);
-  const webhook = request.nextUrl.pathname === "/api/pagbank/webhook";
+  const webhook = ["/api/pagbank/webhook", "/api/stripe/webhook"].includes(request.nextUrl.pathname);
 
   if (mutacao && request.nextUrl.pathname.startsWith("/api/") && !webhook) {
     const origem = request.headers.get("origin");
