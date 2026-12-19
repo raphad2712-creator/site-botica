@@ -1,3 +1,4 @@
+import { criarCheckoutStripe } from "@/lib/stripe-checkout";
 import { comprasLiberadas } from "@/lib/launch-readiness";
 import { NextResponse } from "next/server";
 import { criarClienteServidor } from "@/lib/supabase/server";
@@ -29,7 +30,7 @@ function mensagemErro(erro: unknown) {
   const codigo = typeof erro === "object" && erro && "code" in erro ? String(erro.code) : "";
   const detalhe = erro instanceof Error ? erro.message : "";
   if (detalhe.startsWith("ESTOQUE:")) return `Estoque insuficiente para ${detalhe.slice(8)}.`;
-  if (detalhe === "DADOS_PAGAMENTO_INVALIDOS") return "Informe nome, e-mail e um CPF válido para continuar ao PagBank.";
+  if (detalhe === "DADOS_PAGAMENTO_INVALIDOS") return "Informe nome, e-mail e um CPF válido para continuar ao pagamento.";
   if (detalhe === "PAGBANK_CREDENCIAL_RECUSADA") return "O pagamento online está temporariamente indisponível. Fale com a Botica para receber ajuda.";
   if (detalhe === "PAGBANK_ACESSO_NEGADO") return "O PagBank não autorizou o checkout desta loja. Entre em contato com a Botica para concluir sua compra.";
   if (detalhe === "CHECKOUT_RECUSADO") return "Não foi possível abrir o pagamento. Tente novamente em instantes ou fale com a Botica.";
@@ -62,6 +63,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ erro: erro instanceof SyntaxError ? "Pedido inválido." : erro instanceof Error ? erro.message : "Confira os dados do pedido." }, { status: 400 });
   }
   if (body.metodo_pagamento !== "pix" && body.metodo_pagamento !== "cartao") return NextResponse.json({ erro: "Escolha Pix ou cartão de crédito." }, { status: 400 });
+  if (process.env.PAYMENT_PROVIDER === "stripe" && body.metodo_pagamento === "pix" && process.env.STRIPE_PIX_ENABLED !== "true") return NextResponse.json({ erro: "Pix indisponível. Escolha cartão." }, { status: 400 });
   const ids = [...new Set(body.itens.map((item) => Number(item.produto_id)))];
   let { data: produtos, error } = await supabase.from("produtos").select("id,nome,preco,estoque,estoque_confirmado,ativo,peso_kg,altura_cm,largura_cm,comprimento_cm,medidas_confirmadas").in("id", ids).eq("ativo", true);
   if (error) {
@@ -137,6 +139,12 @@ export async function POST(request: Request) {
     const nomeCliente = String(cliente.nome ?? "").trim().slice(0, 120);
     const pagamentoCartao = body.metodo_pagamento === "cartao";
     if (cpf.length !== 11 || !email || nomeCliente.length < 3) throw new Error("DADOS_PAGAMENTO_INVALIDOS");
+    if (process.env.PAYMENT_PROVIDER === "stripe") {
+      etapa = "criar checkout Stripe";
+      const checkoutUrl = await criarCheckoutStripe(pedido.id, email, itensPedido, frete, total, pagamentoCartao);
+      await avisarLojaNovoPedido({ pedidoId: pedido.id, cliente, itens: itensPedido, subtotal, frete, total, pagamento: `${pagamentoCartao ? "Cartão de crédito" : "Pix"} — aguardando confirmação` });
+      return NextResponse.json({ pedido_id: pedido.id, checkout_url: checkoutUrl });
+    }
     const origem = new URL(request.url).origin;
     const notificationUrl = origem.startsWith("https://") ? `${origem}/api/pagbank/webhook` : undefined;
     const apiBase = process.env.PAGBANK_SANDBOX === "false"

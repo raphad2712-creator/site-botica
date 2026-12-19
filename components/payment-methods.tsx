@@ -5,6 +5,6 @@ export function PaymentMethods() {
       <li><div className="footer-payment-logo footer-payment-visa" aria-hidden="true">VISA</div><span className="footer-payment-name">Visa</span></li>
       <li><div className="footer-payment-logo" aria-hidden="true"><svg className="footer-mastercard-symbol" viewBox="0 0 80 48"><circle cx="29" cy="24" r="20" fill="#eb001b"/><circle cx="51" cy="24" r="20" fill="#f79e1b"/><path d="M40 7.3a20 20 0 0 1 0 33.4 20 20 0 0 1 0-33.4Z" fill="#ff5f00"/></svg></div><span className="footer-payment-name">Mastercard</span></li>
     </ul>
-    <p className="footer-payment-processor">Processamento pelo <strong>PagBank</strong></p>
+    <p className="footer-payment-processor">Processamento seguro pelo provedor de pagamento</p>
   </div>;
 }
